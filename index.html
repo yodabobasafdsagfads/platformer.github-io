@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Monkey Climbers VR — Anticheat Mainframe</title>
+  <style>
+    :root{--bg:#01040a;--accent:#39ff14;--muted:#6b7280;--danger:#ff4d4d;--glass:rgba(255,255,255,0.02)}
+    *{box-sizing:border-box;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, 'Roboto Mono', monospace}
+    html,body{height:100%;margin:0;background:#01040a;color:var(--accent);overflow:hidden}
+    .topbar{height:62px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid rgba(255,255,255,0.03)}
+    .brand{font-weight:900;margin-right:18px}
+    .tabs{display:flex;gap:8px}
+    .tab{padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.02);cursor:pointer;color:var(--muted);background:transparent}
+    .tab.active{color:#001;background:linear-gradient(180deg,var(--accent),#2bd10f);box-shadow:0 6px 18px rgba(0,0,0,0.6)}
+    .workspace{position:relative;flex:1;min-height:calc(100vh - 62px);}
+    .dock{position:absolute;left:16px;top:86px;display:flex;flex-direction:column;gap:8px}
+    .win{position:absolute;width:520px;min-height:160px;background:linear-gradient(180deg,rgba(0,0,0,0.16),rgba(255,255,255,0.02));border:1px solid rgba(255,255,255,0.04);box-shadow:0 14px 40px rgba(0,0,0,0.7);border-radius:10px;overflow:hidden}
+    .title{padding:10px 12px;cursor:grab;display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,rgba(255,255,255,0.007),transparent)}
+    .dot{width:12px;height:12px;border-radius:50%;background:var(--accent)}
+    .subtitle{font-size:11px;color:var(--muted)}
+    .content{padding:10px;color:#c7ffd1;font-size:13px}
+    .logbox{height:220px;overflow:auto;background:linear-gradient(180deg,rgba(0,0,0,0.12),transparent);padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.02)}
+    .logline{font-family:ui-monospace, monospace;font-size:12px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,0.02)}
+    .logline.error{color:var(--danger)}
+    .btn{background:var(--accent);border:0;padding:8px 10px;border-radius:8px;cursor:pointer;color:#001;font-weight:700}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--muted)}
+    .btn-small{padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:var(--accent);cursor:pointer}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:left}
+    th{color:var(--muted);font-size:12px}
+    .status-run{color:#7ee787;font-weight:700}
+    .status-down{color:var(--danger);font-weight:800}
+    .tabPanel{position:absolute;left:40px;right:40px;top:110px;height:420px;background:linear-gradient(180deg, rgba(0,0,0,0.06), transparent);border-radius:8px;padding:12px;overflow:auto}
+    .footer-console{position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(255,255,255,0.02)}
+    .console-input{flex:1;background:transparent;border:1px solid rgba(255,255,255,0.03);padding:8px;border-radius:8px;color:var(--accent)}
+    .console-run{margin-left:8px;padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#001;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">MONKEY CLIMBERS VR — ANTICHEAT MAINFRAME</div>
+    <div class="tabs" id="tabs">
+      <div class="tab active" data-tab="ops">OPS</div>
+      <div class="tab" data-tab="infra">INFRA</div>
+      <div class="tab" data-tab="analytics">ANALYTICS</div>
+      <div class="tab" data-tab="admin">ADMIN</div>
+      <div class="tab" data-tab="servers">SERVERS</div>
+      <div class="tab" data-tab="database">DATABASE</div>
+    </div>
+    <div style="margin-left:auto;color:var(--muted)">demo mode</div>
+  </div>
+
+  <div class="workspace" id="workspace">
+    <div class="dock" id="dock">
+      <button title="Logs" data-open="logs">L</button>
+      <button title="Players" data-open="players">P</button>
+      <button title="Scanner" data-open="scanner">S</button>
+      <button title="Errors" data-open="errors">E</button>
+      <button title="Network" data-open="network">N</button>
+      <button title="Processes" data-open="procs">R</button>
+      <button title="Metrics" data-open="metrics">M</button>
+      <button title="Terminal" data-open="term">T</button>
+      <button title="Banned" data-open="banned">B</button>
+    </div>
+
+    <!-- Tab panel (for Servers and Database) -->
+    <div id="tabPanel" class="tabPanel" style="display:none"></div>
+
+    <!-- Footer console -->
+    <div class="footer-console">
+      <input id="consoleInput" class="console-input" placeholder="commands: scan, start servers, shutdown servers, start db, shutdown db, ban &lt;name&gt;, unban &lt;name&gt;, ban all, unban all" />
+      <button id="consoleRun" class="console-run">RUN</button>
+    </div>
+  </div>
+
+  <!-- Login overlay kept minimal for demo -->
+  <div class="overlay" id="overlay" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center">
+    <div style="background:#021018;padding:22px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);width:480px">
+      <div style="font-size:20px;font-weight:800;color:var(--accent);margin-bottom:8px">Anticheat Mainframe — Access Required</div>
+      <div style="color:var(--muted);margin-bottom:12px">Sign in (demo): admin / admin</div>
+      <label style="color:var(--muted)">Username</label>
+      <input id="username" style="width:100%;padding:8px;border-radius:6px;margin-bottom:8px;background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--accent)" />
+      <label style="color:var(--muted)">Password</label>
+      <input id="password" type="password" style="width:100%;padding:8px;border-radius:6px;margin-bottom:12px;background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--accent)" />
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div style="display:flex;gap:8px">
+          <button id="loginBtn" class="btn">Sign in</button>
+          <button id="demoBtn" class="btn.ghost btn" style="background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--muted)">Autofill</button>
+        </div>
+        <div id="loginMsg" style="color:var(--danger);display:none"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Full simulation HTML-only. Servers & Database are now rendered into the fixed tabPanel.
+    const DEMO = { username: 'admin', password: 'admin' };
+    const state = { loggedIn:false, start: Date.now(), windows:{}, z:40, tab:'ops', simPlayers:{}, intervals:[], logs:[], procs: {}, nodes: [], servers: [], dbServices: {}, banned: {}, banHistory: [] };
+
+    // DOM refs
+    const workspace = document.getElementById('workspace');
+    const tabs = document.getElementById('tabs');
+    const overlay = document.getElementById('overlay');
+    const loginBtn = document.getElementById('loginBtn');
+    const demoBtn = document.getElementById('demoBtn');
+    const usernameEl = document.getElementById('username');
+    const passwordEl = document.getElementById('password');
+    const consoleInput = document.getElementById('consoleInput');
+    const consoleRun = document.getElementById('consoleRun');
+    const tabPanel = document.getElementById('tabPanel');
+
+    // audio
+    const audioCtx = (window.AudioContext || window.webkitAudioContext) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+    function beep(freq=880,d=120,v=0.06){ if(!audioCtx) return; const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.type='square'; o.frequency.value=freq; g.gain.value=v; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>o.stop(),d); }
+
+    function now(){ return new Date().toLocaleTimeString(); }
+    function pushLog(text, level='info'){ const entry={ts:Date.now(),text:'['+now()+'] '+text, level}; state.logs.push(entry); if(state.logs.length>3000) state.logs.shift(); const el = document.getElementById('logsBox'); if(el){ const ln=document.createElement('div'); ln.className='logline' + (level==='error'?' error':''); ln.textContent = entry.text; el.appendChild(ln); el.scrollTop = el.scrollHeight; } }
+
+    // --- Window factory (simplified) ---
+    function createWindow(id, title, opts={x:80,y:80,w:520,h:220,subtitle:''}){
+      if(state.windows[id]) return state.windows[id].el;
+      const el = document.createElement('div'); el.className='win'; el.style.left=opts.x+'px'; el.style.top=opts.y+'px'; el.style.width=opts.w+'px'; el.style.height=opts.h+'px'; el.style.zIndex=++state.z;
+      el.innerHTML = `<div class="title" data-id="${id}"><div class="dot"></div><div style="font-weight:900">${title}</div><div class="subtitle">${opts.subtitle}</div><button class="close">✖</button></div><div class="content" id="content-${id}"></div>`;
+      workspace.appendChild(el);
+      const titleBar = el.querySelector('.title'); let dragging=false,dx=0,dy=0;
+      titleBar.addEventListener('pointerdown',e=>{ dragging=true; dx=e.clientX-el.offsetLeft; dy=e.clientY-el.offsetTop; el.style.zIndex=++state.z; titleBar.setPointerCapture && titleBar.setPointerCapture(e.pointerId); });
+      titleBar.addEventListener('pointermove',e=>{ if(!dragging) return; let nx=e.clientX-dx, ny=e.clientY-dy; nx=Math.max(8, Math.min(window.innerWidth-el.offsetWidth-8, nx)); ny=Math.max(70, Math.min(window.innerHeight-el.offsetHeight-8, ny)); el.style.left=nx+'px'; el.style.top=ny+'px'; });
+      titleBar.addEventListener('pointerup',e=>{ dragging=false; try{ titleBar.releasePointerCapture(e.pointerId);}catch(e){} });
+      el.querySelector('.close').addEventListener('click', ()=>el.style.display='none'); el.addEventListener('pointerdown', ()=>el.style.zIndex=++state.z);
+      titleBar.addEventListener('dblclick', ()=>{ if(el.dataset.max==='1'){ el.style.width=opts.w+'px'; el.style.height=opts.h+'px'; el.dataset.max='0'; } else { el.style.left='24px'; el.style.top='86px'; el.style.width=(window.innerWidth-48)+'px'; el.style.height=(window.innerHeight-170)+'px'; el.dataset.max='1'; }});
+      state.windows[id]= {el, id, opts}; return el;
+    }
+
+    function setContent(id,html){ const c = document.getElementById('content-'+id); if(c) c.innerHTML=html; }
+
+    // --- Servers & DB simulation setup ---
+    function seedServersAndDB(){ // servers
+      state.servers = [
+        { id:'srv-1', name:'EU-1', region:'EU', status:'running', players: Math.floor(Math.random()*48)+2, list: [] },
+        { id:'srv-2', name:'US-East', region:'US', status:'running', players: Math.floor(Math.random()*64)+4, list: [] },
+        { id:'srv-3', name:'Asia-1', region:'AS', status:'running', players: Math.floor(Math.random()*36)+1, list: [] },
+        { id:'srv-4', name:'Test-1', region:'DEV', status:'stopped', players:0, list:[] }
+      ];
+      // populate player lists (names)
+      Object.values(state.servers).forEach(s=>{ s.list=[]; for(let i=0;i<s.players;i++){ const p={ id:'p'+Math.floor(Math.random()*999999), name:rndName(), ping:Math.floor(Math.random()*220), flags:[], suspected:false }; s.list.push(p); state.simPlayers[p.id]=p; }});
+      // DB services
+      state.dbServices = { main:{name:'mcvr_main',status:'running',tables:{Players:1200,Bans:12,Logs:4500}}, replica:{name:'mcvr_replica',status:'running',tables:{Players:1200,Bans:12,Logs:4500}} };
+      pushLog('SERVERS: Seeded '+state.servers.length+' servers');
+    }
+
+    // --- Servers tab (fixed panel) ---
+    function createServersTab(){ tabPanel.style.display='block';
+      const html = `
+        <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center">
+          <button class="btn" id="startAllServers">Start All</button>
+          <button class="btn ghost" id="shutdownAllServers">Shutdown All</button>
+          <div style="margin-left:auto;color:var(--muted)">Simulated control panel (tab)</div>
+        </div>
+        <div style="max-height:320px;overflow:auto">
+          <table id="serversTable"><thead><tr><th>Name</th><th>Region</th><th>Status</th><th>Players</th><th>Actions</th></tr></thead><tbody></tbody></table>
+        </div>
+      `;
+      tabPanel.innerHTML = html;
+      document.getElementById('startAllServers').addEventListener('click', ()=>{ startAllServers(); });
+      document.getElementById('shutdownAllServers').addEventListener('click', ()=>{ shutdownAllServers(); });
+      renderServersTable();
+    }
+
+    // --- Database tab (fixed panel) ---
+    function createDatabaseTab(){ tabPanel.style.display='block';
+      const html = `
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <button class="btn" id="startDB">Start DB</button>
+          <button class="btn ghost" id="shutdownDB">Shutdown DB</button>
+          <div style="margin-left:auto;color:var(--muted)">Tables: Players, Bans, Logs</div>
+        </div>
+        <div style="display:flex;gap:12px">
+          <div style="flex:1"><table id="dbTable"><thead><tr><th>Service</th><th>Status</th><th>Records</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+          <div style="width:260px"><div style="font-weight:700;margin-bottom:6px">DB Info</div><div id="dbInfo" style="color:var(--muted)">No issues</div></div>
+        </div>
+      `;
+      tabPanel.innerHTML = html;
+      document.getElementById('startDB').addEventListener('click', ()=>{ startDB(); });
+      document.getElementById('shutdownDB').addEventListener('click', ()=>{ shutdownDB(); });
+      renderDBTable();
+    }
+
+    function hideTabPanel(){ tabPanel.style.display='none'; tabPanel.innerHTML=''; }
+
+    // --- UI for Servers (table rendering) ---
+    function renderServersTable(){ const tbody = document.querySelector('#serversTable tbody'); if(!tbody) return; tbody.innerHTML=''; state.servers.forEach(s=>{ const tr=document.createElement('tr'); tr.innerHTML = `<td>${s.name}</td><td>${s.region}</td><td class="${s.status==='running'?'status-run':'status-down'}">${s.status}</td><td>${s.players}</td><td><button class="btn-small" data-start="${s.id}">Start</button> <button class="btn-small" data-shutdown="${s.id}">Shutdown</button> <button class="btn-small" data-view="${s.id}">View</button></td>`; tbody.appendChild(tr); });
+      // bind
+      tbody.querySelectorAll('button[data-start]').forEach(b=>b.addEventListener('click', e=>{ const id=b.dataset.start; startServer(id); }));
+      tbody.querySelectorAll('button[data-shutdown]').forEach(b=>b.addEventListener('click', e=>{ const id=b.dataset.shutdown; shutdownServer(id); }));
+      tbody.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click', e=>{ const id=b.dataset.view; viewServerPlayers(id); }));
+    }
+
+    // --- server controls ---
+    function startServer(id){ const s = state.servers.find(x=>x.id===id); if(!s) return; if(s.status==='running'){ pushLog('SERVERS: '+s.name+' already running'); return; } s.status='running'; s.players = Math.floor(Math.random()*40)+1; s.list=[]; for(let i=0;i<s.players;i++){ const p={ id:'p'+Math.floor(Math.random()*999999), name:rndName(), ping:Math.floor(Math.random()*220), flags:[], suspected:false }; s.list.push(p); state.simPlayers[p.id]=p; } renderServersTable(); pushLog('SERVERS: Started '+s.name); }
+    function shutdownServer(id){ const s = state.servers.find(x=>x.id===id); if(!s) return; if(s.status!=='running'){ pushLog('SERVERS: '+s.name+' already stopped'); return; } s.status='stopped'; s.list.forEach(p=>{ delete state.simPlayers[p.id]; }); s.list=[]; s.players=0; renderServersTable(); pushLog('SERVERS: Shutdown '+s.name); beep(440,200,0.08); }
+    function startAllServers(){ state.servers.forEach(s=>{ if(s.status!=='running') startServer(s.id); }); }
+    function shutdownAllServers(){ state.servers.forEach(s=>{ if(s.status==='running') shutdownServer(s.id); }); }
+
+    function viewServerPlayers(id){ const s = state.servers.find(x=>x.id===id); if(!s) return; createWindow('server-'+id,'Players on '+s.name,{x:60,y:180,w:420,h:320}); let html = '<div style="max-height:260px;overflow:auto">'; if(!s.list.length) html += '<div class="logline">(no players)</div>'; s.list.forEach(p=>{ html += `<div class="logline">${p.name} (${p.ping}ms) ${p.suspected?'<strong style="color:var(--danger)">⚠ Suspected</strong>':''} <button class="btn-small" data-ban="${p.id}" style="float:right">Ban</button></div>`; }); html += '</div>'; setContent('server-'+id,html); // bind bans
+      const el = document.getElementById('content-server-'+id); if(el) el.querySelectorAll('button[data-ban]').forEach(b=>b.addEventListener('click', ()=>{ banPlayerById(b.dataset.ban); })); }
+
+    // --- Database tab controls ---
+    function renderDBTable(){ const tbody = document.querySelector('#dbTable tbody'); if(!tbody) return; tbody.innerHTML=''; Object.values(state.dbServices).forEach(s=>{ const tr=document.createElement('tr'); tr.innerHTML = `<td>${s.name}</td><td class="${s.status==='running'?'status-run':'status-down'}">${s.status}</td><td>${Object.values(s.tables).reduce((a,b)=>a+b,0)}</td><td><button class="btn-small" data-dbstart="${s.name}">Start</button> <button class="btn-small" data-dbshutdown="${s.name}">Shutdown</button></td>`; tbody.appendChild(tr); }); tbody.querySelectorAll('button[data-dbstart]').forEach(b=>b.addEventListener('click', ()=>startDBService(b.dataset.dbstart))); tbody.querySelectorAll('button[data-dbshutdown]').forEach(b=>b.addEventListener('click', ()=>shutdownDBService(b.dataset.dbshutdown))); }
+    function startDBService(name){ const s = Object.values(state.dbServices).find(x=>x.name===name); if(!s) return; if(s.status==='running'){ pushLog('DB: '+name+' already running'); return; } s.status='running'; renderDBTable(); pushLog('DB: Started '+name); }
+    function shutdownDBService(name){ const s = Object.values(state.dbServices).find(x=>x.name===name); if(!s) return; if(s.status!=='running'){ pushLog('DB: '+name+' already down'); return; } s.status='down'; renderDBTable(); pushLog('DB: Shutdown '+name); beep(520,160,0.07); }
+    function startDB(){ Object.values(state.dbServices).forEach(s=>s.status='running'); renderDBTable(); pushLog('DB: All services started'); }
+    function shutdownDB(){ Object.values(state.dbServices).forEach(s=>s.status='down'); renderDBTable(); pushLog('DB: All services shutdown'); beep(520,160,0.07); }
+
+    // --- Bans & Appeals ---
+    function banPlayerById(pid, reason='Suspected cheating (sim)'){ const p = state.simPlayers[pid]; if(!p) return; state.banned[pid] = { id:pid, name:p.name, reason, ts:Date.now(), appealed:false }; state.banHistory.push({id:pid,name:p.name,reason,ts:Date.now(),action:'ban'});
+      state.servers.forEach(s=>{ const idx = s.list.findIndex(x=>x.id===pid); if(idx>-1){ s.list.splice(idx,1); s.players = Math.max(0,s.players-1); } });
+      delete state.simPlayers[pid]; pushLog('BAN: '+p.name+' — '+reason, 'error'); renderBannedWindow(); renderServersTable(); }
+    function unbanPlayerById(pid){ const b = state.banned[pid]; if(!b) return; delete state.banned[pid]; state.banHistory.push({id:pid,name:b.name,reason:b.reason,ts:Date.now(),action:'unban'}); pushLog('UNBAN: '+b.name); renderBannedWindow(); }
+    function renderBannedWindow(){ if(!state.windows['banned']) createWindow('banned','Banned Players',{x:960,y:110,w:420,h:360,subtitle:'Manage bans'}); let html = '<div style="max-height:300px;overflow:auto">'; const arr = Object.values(state.banned); if(!arr.length) html += '<div class="logline">(no banned players)</div>'; arr.forEach(b=>{ html += `<div class="logline">${b.name} — ${b.reason} <button class="btn-small" data-unban="${b.id}" style="float:right">Unban</button></div>`; }); html += '</div>'; setContent('banned',html); const el = document.getElementById('content-banned'); if(el) el.querySelectorAll('button[data-unban]').forEach(btn=>btn.addEventListener('click', ()=>unbanPlayerById(btn.dataset.unban))); }
+
+    // appeals: occasionally create appeal from banned players
+    function maybeCreateAppeal(){ const bans = Object.values(state.banned); if(!bans.length) return; const b = bans[Math.floor(Math.random()*bans.length)]; if(!b) return; b.appealed = true; const msg = '[APPEAL] '+b.name+': "'+randomAppealMessage()+'"'; pushLog(msg,'info'); beep(760,180,0.08); renderBannedWindow(); }
+    function randomAppealMessage(){ const arr = ['I wasnt cheating, lag spike!','Please unban, I was testing controls','My friend was using my account!','You have the wrong player','I paid for this account, please review']; return arr[Math.floor(Math.random()*arr.length)]; }
+
+    // --- False-positive detections linked to servers ---
+    const cheatTypes = ['Speed Hack','Fly Hack','Wall Clip','Aimbot','Lag Switch','Teleport'];
+    function maybeDetectCheat(){ const running = state.servers.filter(s=>s.status==='running' && s.list.length>0); if(!running.length) return; const s = running[Math.floor(Math.random()*running.length)]; const p = s.list[Math.floor(Math.random()*s.list.length)]; if(!p) return; p.suspected = true; p.flags = p.flags || []; p.flags.push(cheatTypes[Math.floor(Math.random()*cheatTypes.length)]); pushLog('DETECT: '+p.name+' suspected of '+p.flags[p.flags.length-1]+' on '+s.name+' (conf='+Math.floor(60+Math.random()*40)+'%)','error'); beep(980,160,0.09); renderServersTable(); }
+
+    // --- Ban history window ---
+    function renderBanHistory(){ if(!state.windows['banhist']) createWindow('banhist','Ban History',{x:960,y:480,w:520,h:260,subtitle:'Audit trail'}); let html = '<div style="max-height:220px;overflow:auto">'; if(!state.banHistory.length) html += '<div class="logline">(no history)</div>'; state.banHistory.slice().reverse().forEach(h=>{ html += `<div class="logline">${new Date(h.ts).toLocaleString()} — ${h.action.toUpperCase()} ${h.name} (${h.reason||''})</div>`; }); html += '</div>'; setContent('banhist',html); }
+
+    // --- Utilities & UI glue ---
+    function rndName(){ const parts=['Banana','Climb','Monkey','VR','Neo','Hyper','Alpha','Beta','Cheeky','Primate','Sky','Grip','Hook','Swing','Echo','Null']; return parts[Math.floor(Math.random()*parts.length)]+Math.floor(Math.random()*999); }
+
+    // --- Open/Create windows for core components ---
+    function createCoreWindows(){ // logs
+      createWindow('logs','Live Logs',{x:40,y:110,w:640,h:360,subtitle:'Activity Stream'}); setContent('logs','<div class="logbox" id="logsBox"></div>');
+      // players
+      createWindow('players','Player Tracker',{x:700,y:110,w:420,h:320,subtitle:'Connections'}); setContent('players','<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-weight:700">Players</div><div style="display:flex;gap:6px"><button class="btn-small" id="btn-snap">Snapshot</button><button class="btn-small" id="btn-export-players">Export</button></div></div><div class="logbox" id="playersBox"></div>');
+      document.getElementById('btn-snap').addEventListener('click', populatePlayersSnapshot);
+      document.getElementById('btn-export-players').addEventListener('click', exportPlayersCSV);
+      // scanner
+      createWindow('scanner','Integrity Scanner',{x:40,y:490,w:560,h:260,subtitle:'Active Scans'}); setContent('scanner','<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn-small" id="btn-scan-now">Run Scan</button><button class="btn-small" id="btn-scan-deep">Deep Scan</button></div><div id="scannerOut" class="logbox"></div>'); document.getElementById('btn-scan-now').addEventListener('click', ()=>runScan(true)); document.getElementById('btn-scan-deep').addEventListener('click', ()=>runScan(true,true));
+      // errors
+      createWindow('errors','Error Monitor',{x:700,y:460,w:420,h:260,subtitle:'Alerts'}); setContent('errors','<div class="logbox" id="errorsBox"></div>');
+      // metrics small window
+      createWindow('metrics','System Metrics',{x:700,y:390,w:420,h:160,subtitle:'CPU / MEM / PING'}); setContent('metrics','<div style="display:flex;gap:8px"><div style="flex:1"><div class="kv">CPU</div><div id="cpuVal" style="font-weight:900;font-size:20px">0%</div></div><div style="flex:1"><div class="kv">MEM</div><div id="memVal" style="font-weight:900;font-size:20px">0%</div></div><div style="flex:1"><div class="kv">PING</div><div id="pingVal" style="font-weight:900;font-size:16px">0ms</div></div></div>');
+    }
+
+    // --- Players list snapshot ---
+    function populatePlayersSnapshot(){ const box = document.getElementById('playersBox'); if(!box) return; box.innerHTML=''; Object.values(state.simPlayers).slice(0,300).forEach(p=>{ const ln=document.createElement('div'); ln.className='logline'; ln.innerHTML = `${p.name} — ${p.ping}ms ${p.suspected?'<strong style="color:var(--danger)">⚠ Suspected</strong>':''} <button class="btn-small" data-ban="${p.id}" style="float:right">Ban</button>`; box.appendChild(ln); }); // bind ban buttons
+      box.querySelectorAll('button[data-ban]').forEach(b=>b.addEventListener('click', ()=>banPlayerById(b.dataset.ban)));
+      pushLog('SYS: Player snapshot taken'); }
+
+    // --- Scan (keeps it dramatic) ---
+    function runScan(interactive=false, deep=false){ const out = document.getElementById('scannerOut'); if(!out) return; const start=new Date(); pushLog('SCAN: Initiated'+(deep?' (deep)':'')); out.innerHTML += `<div class="logline">Scan started @ ${start.toLocaleTimeString()}</div>`; const steps = deep? ['Handshake','Memory','Input','PayloadSig','Telemetry','HeuristicAI','KernelPatterns'] : ['Handshake','Memory','Input','PayloadSig','Telemetry']; let pos=0; const t=setInterval(()=>{ const step=steps[pos++]; const ok = Math.random()<0.78; const msg = step+' — '+(ok?'OK':'ANOMALY'); const ln=document.createElement('div'); ln.className='logline'+(ok?'':' error'); ln.textContent = msg; out.appendChild(ln); out.scrollTop = out.scrollHeight; pushLog('SCAN: '+msg, ok?'info':'error'); if(!ok) addError('Detector raised code: '+rndCode()); if(pos>=steps.length){ clearInterval(t); const end=new Date(); out.appendChild(Object.assign(document.createElement('div'),{className:'logline', innerText:'Scan complete — '+((end-start)/1000).toFixed(2)+'s'})); pushLog('SCAN: Complete'); } }, deep?420:720); }
+
+    // --- Errors ---
+    function addError(msg){ const el=document.getElementById('errorsBox'); if(!el) return; const ln=document.createElement('div'); ln.className='logline error'; ln.textContent='['+now()+'] '+msg; el.appendChild(ln); el.scrollTop = el.scrollHeight; pushLog('ERROR: '+msg,'error'); beep(520,160,0.07); }
+
+    // --- Metrics update ---
+    function updateMetrics(){ const cpu = Math.min(99, Math.floor(8+Math.random()*78)); const mem = Math.min(99, Math.floor(10+Math.random()*75)); const ping = Math.floor(10+Math.random()*220); document.getElementById('cpuVal') && (document.getElementById('cpuVal').textContent = cpu+'%'); document.getElementById('memVal') && (document.getElementById('memVal').textContent = mem+'%'); document.getElementById('pingVal') && (document.getElementById('pingVal').textContent = ping+'ms'); if(cpu>88) addError('High CPU: '+cpu+'%'); }
+
+    // --- Periodic simulated failures & detections ---
+    function startFailureSimulation(){ // server crash every 15-45s
+      state.intervals.push(setInterval(()=>{
+        const candidates = state.servers.filter(s=>s.status==='running'); if(!candidates.length) return; if(Math.random()<0.6){ const s = candidates[Math.floor(Math.random()*candidates.length)]; // crash
+          s.status='stopped'; s.list.forEach(p=>{ delete state.simPlayers[p.id]; }); s.players=0; s.list=[]; renderServersTable(); pushLog('CRASH: Server '+s.name+' crashed', 'error'); beep(360,260,0.12); flashAlert(); }
+      }, 15000 + Math.random()*30000));
+      // db dropouts
+      state.intervals.push(setInterval(()=>{ const dbs = Object.values(state.dbServices).filter(d=>d.status==='running'); if(dbs.length && Math.random()<0.35){ const s = dbs[Math.floor(Math.random()*dbs.length)]; s.status='down'; renderDBTable(); pushLog('DB: '+s.name+' went down', 'error'); beep(520,200,0.09); } }, 22000));
+      // cheat detections
+      state.intervals.push(setInterval(()=>{ if(Math.random()<0.8) maybeDetectCheat(); }, 20000));
+      // appeals
+      state.intervals.push(setInterval(()=>{ if(Math.random()<0.6) maybeCreateAppeal(); }, 60000 + Math.random()*60000));
+    }
+
+    function flashAlert(){ // small visual cue: briefly create a window
+      const id='alertwin'; if(!state.windows[id]) createWindow(id,'ALERT',{x:420,y:50,w:420,h:90,subtitle:'Attention'}); setContent(id, '<div style="font-weight:900;color:var(--danger)">System alert — check logs</div>'); state.windows[id].el.style.zIndex = ++state.z; setTimeout(()=>{ state.windows[id] && (state.windows[id].el.style.display='none'); },4500); }
+
+    // --- Ban commands via terminal ---
+    function banByName(name){ const p = Object.values(state.simPlayers).find(x=>x.name.toLowerCase()===name.toLowerCase()); if(p) return banPlayerById(p.id); pushLog('BAN CMD: player not found: '+name,'error'); }
+    function banAllSuspected(){ Object.values(state.servers).forEach(s=>{ s.list.filter(p=>p.suspected).forEach(p=>banPlayerById(p.id)); }); pushLog('BAN: All suspected players banned'); }
+    function unbanAll(){ Object.keys(state.banned).forEach(id=>unbanPlayerById(id)); pushLog('UNBAN: All cleared'); }
+
+    // --- Terminal handler ---
+    consoleRun.addEventListener('click', ()=>{ handleConsole(consoleInput.value); consoleInput.value=''; });
+    consoleInput.addEventListener('keydown', e=>{ if(e.key==='Enter') consoleRun.click(); });
+    function handleConsole(cmd){ const c=(cmd||'').trim(); if(!c) return; pushLog('CMD: '+c); const lc=c.toLowerCase(); if(lc==='scan' || lc.startsWith('scan ')) runScan(true, lc.includes('deep')||lc.includes('full')); else if(lc==='start servers') startAllServers(); else if(lc==='shutdown servers') shutdownAllServers(); else if(lc==='start db') startDB(); else if(lc==='shutdown db') shutdownDB(); else if(lc.startsWith('ban ')){ const who=c.split(' ').slice(1).join(' '); if(who==='all'){ banAllSuspected(); } else banByName(who); } else if(lc.startsWith('unban ')){ const who=c.split(' ').slice(1).join(' '); if(who==='all'){ unbanAll(); } else { const b = Object.values(state.banned).find(x=>x.name.toLowerCase()===who.toLowerCase()); if(b) unbanPlayerById(b.id); else pushLog('UNBAN: not found: '+who,'error'); } } else if(lc==='export logs') exportLogsCSV(); else pushLog('CMD: Unknown command: '+c,'error'); }
+
+    // Tabs wiring
+    tabs.querySelectorAll('.tab').forEach(t=> t.addEventListener('click', ()=>{ tabs.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); const tab = t.dataset.tab; openTab(tab); }));
+    function openTab(tab){ // show some windows depending on tab
+      if(tab==='servers'){ createServersTab(); } else if(tab==='database'){ createDatabaseTab(); } else { hideTabPanel(); createCoreWindows(); if(tab==='ops'){ renderBannedWindow(); } if(tab==='infra'){ /* infra-specific windows available via dock */ } }
+      state.tab=tab; }
+
+    // --- CSV exports ---
+    function exportLogsCSV(){ if(!state.logs.length) return alert('No logs'); const rows=[['timestamp','level','text']].concat(state.logs.map(l=>[new Date(l.ts).toISOString(), l.level, l.text])); const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n'); const blob = new Blob([csv], {type:'text/csv'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href = url; a.download = 'mcvr_logs.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); }
+    function exportPlayersCSV(){ const players = Object.values(state.simPlayers); if(!players.length) return alert('No players'); const rows=[['id','name','ping','flags']].concat(players.map(p=>[p.id,p.name,p.ping,(p.flags||[]).join('|')])); const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n'); const blob = new Blob([csv], {type:'text/csv'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href = url; a.download = 'mcvr_players.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); }
+
+    // --- Ban functions used by UI ---
+    function banPlayerById(pid, reason='Suspected cheating (sim)'){ const p = state.simPlayers[pid]; if(!p){ pushLog('BAN: player not found: '+pid,'error'); return; } state.banned[pid] = { id:pid, name:p.name, reason, ts:Date.now(), appealed:false }; state.banHistory.push({id:pid,name:p.name,reason,ts:Date.now(),action:'ban'}); // remove from servers
+      state.servers.forEach(s=>{ const idx=s.list.findIndex(x=>x.id===pid); if(idx>-1){ s.list.splice(idx,1); s.players=Math.max(0,s.players-1); } }); delete state.simPlayers[pid]; pushLog('BAN: '+(p.name)+' — '+reason,'error'); renderBannedWindow(); renderServersTable(); }
+
+    function unbanPlayerById(pid){ const b=state.banned[pid]; if(!b) return; delete state.banned[pid]; state.banHistory.push({id:pid,name:b.name,reason:b.reason,ts:Date.now(),action:'unban'}); pushLog('UNBAN: '+b.name); renderBannedWindow(); renderBanHistory(); }
+
+    // --- Server table rendering function used earlier
+    function renderServersTable(){ const tbody = document.querySelector('#serversTable tbody'); if(!tbody) return; tbody.innerHTML=''; state.servers.forEach(s=>{ const tr=document.createElement('tr'); tr.innerHTML = `<td>${s.name}</td><td>${s.region}</td><td class="${s.status==='running'?'status-run':'status-down'}">${s.status}</td><td>${s.players}</td><td><button class="btn-small" data-start="${s.id}">Start</button> <button class="btn-small" data-shutdown="${s.id}">Shutdown</button> <button class="btn-small" data-view="${s.id}">View</button></td>`; tbody.appendChild(tr); }); // bind
+      tbody.querySelectorAll('button[data-start]').forEach(b=>b.addEventListener('click', ()=>startServer(b.dataset.start)));
+      tbody.querySelectorAll('button[data-shutdown]').forEach(b=>b.addEventListener('click', ()=>shutdownServer(b.dataset.shutdown)));
+      tbody.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click', ()=>viewServerPlayers(b.dataset.view)));
+    }
+
+    // --- Start/shutdown servers functions used earlier but ensure exist in scope ---
+    function startServer(id){ const s=state.servers.find(x=>x.id===id); if(!s) return; if(s.status==='running'){ pushLog('SERVERS: '+s.name+' already running'); return; } s.status='running'; s.players=Math.floor(Math.random()*44)+1; s.list=[]; for(let i=0;i<s.players;i++){ const p={ id:'p'+Math.floor(Math.random()*999999), name:rndName(), ping:Math.floor(Math.random()*220), flags:[], suspected:false }; s.list.push(p); state.simPlayers[p.id]=p; } renderServersTable(); pushLog('SERVERS: Started '+s.name); }
+    function shutdownServer(id){ const s=state.servers.find(x=>x.id===id); if(!s) return; if(s.status!=='running'){ pushLog('SERVERS: '+s.name+' already stopped'); return; } s.status='stopped'; s.list.forEach(p=>delete state.simPlayers[p.id]); s.list=[]; s.players=0; renderServersTable(); pushLog('SERVERS: Shutdown '+s.name,'error'); beep(440,200,0.08); }
+
+    // --- Boot sequence after login ---
+    function enter(){ overlay.style.display='none'; createCoreWindows(); // servers & database prepared as tabs
+      seedServersAndDB(); // ensure tab content ready if user switches
+      renderBannedWindow(); renderBanHistory(); startFailureSimulation(); startSimLoops(); startSim(); }
+
+    // Start smaller loops: metrics, process update, periodic renderers
+    function startSimLoops(){ state.intervals.push(setInterval(()=>{ updateMetrics(); }, 4200)); state.intervals.push(setInterval(()=>{ Object.values(state.procs).forEach(p=> p.cpu = Math.max(0, Math.min(99, p.cpu + Math.floor(Math.random()*9)-4))); renderProcesses(); }, 3000)); }
+
+    // Processes UI (basic)
+    function seedProcesses(){ const names=['anticheat-worker','net-listener','telemetry','ai-detector','db-sync','vr-compositor','watchdog']; names.forEach((n,i)=> state.procs['proc'+i]={id:'proc'+i,name:n,cpu:Math.floor(3+Math.random()*20)}); }
+    function renderProcesses(){ if(!state.windows['procs']) createWindow('procs','Processes',{x:1100,y:480,w:480,h:260,subtitle:'Active Threads'}); let html='<div class="logbox" id="procsBox">'; Object.values(state.procs).forEach(p=> html+=`<div class="logline">${p.name} — ${p.cpu}% <button class="btn-small" data-kill="${p.id}" style="float:right">KILL</button></div>`); html+='</div>'; setContent('procs',html); const el=document.getElementById('procsBox'); el&&el.querySelectorAll('button[data-kill]').forEach(b=>b.addEventListener('click', ()=>{ killProc(b.dataset.kill); })); }
+    function killProc(id){ const p=state.procs[id]; if(!p) return; delete state.procs[id]; renderProcesses(); addError('Process killed: '+p.name+' (sim)'); }
+
+    // --- initial seed and intervals ---
+    function seed(){ seedProcesses(); seedServersAndDB(); renderProcesses(); }
+
+    function startSim(){ seed(); pushLog('BOOT: systems online'); state.intervals.push(setInterval(()=>{ if(Math.random()<0.6) spawnPlayerRandom(); else removeRandomPlayer(); populatePlayersSnapshot(); }, 2400)); state.intervals.push(setInterval(()=>{ renderBanHistory(); }, 7000)); }
+
+    function spawnPlayerRandom(){ const running = state.servers.filter(s=>s.status==='running'); if(!running.length) return; const s = running[Math.floor(Math.random()*running.length)]; const p={ id:'p'+Math.floor(Math.random()*999999), name:rndName(), ping:Math.floor(Math.random()*220), flags:[], suspected:false }; s.list.push(p); s.players++; state.simPlayers[p.id]=p; pushLog('PLAYER JOIN: '+p.name+' on '+s.name); }
+    function removeRandomPlayer(){ const serversWithPlayers = state.servers.filter(s=>s.list.length>0); if(!serversWithPlayers.length) return; const s = serversWithPlayers[Math.floor(Math.random()*serversWithPlayers.length)]; const idx=Math.floor(Math.random()*s.list.length); const p=s.list.splice(idx,1)[0]; if(p) { delete state.simPlayers[p.id]; s.players=Math.max(0,s.players-1); pushLog('PLAYER LEAVE: '+p.name+' from '+s.name); } }
+
+    // --- maybe detect cheat (already linked to servers) ---
+    function maybeDetectCheat(){ const running = state.servers.filter(s=>s.status==='running' && s.list.length>0); if(!running.length) return; const s = running[Math.floor(Math.random()*running.length)]; const p = s.list[Math.floor(Math.random()*s.list.length)]; if(!p) return; p.suspected=true; const cheat = cheatTypes[Math.floor(Math.random()*cheatTypes.length)]; p.flags = p.flags || []; p.flags.push(cheat); pushLog('DETECT: '+p.name+' suspected of '+cheat+' on '+s.name+' (conf='+Math.floor(60+Math.random()*40)+'%)','error'); beep(880,160,0.09); renderServersTable(); }
+
+    // --- maybeCreateAppeal defined earlier
+    function maybeCreateAppeal(){ const bans = Object.values(state.banned); if(!bans.length) return; const b = bans[Math.floor(Math.random()*bans.length)]; if(!b) return; b.appealed = true; const msg = '[APPEAL] '+b.name+': "'+randomAppealMessage()+'"'; pushLog(msg,'info'); beep(760,180,0.08); renderBannedWindow(); }
+
+    // --- helpers ---
+    function rndCode(){ return Math.floor(Math.random()*9000)+1000; }
+
+    // --- login wiring ---
+    demoBtn.addEventListener('click', ()=>{ usernameEl.value = DEMO.username; passwordEl.value = DEMO.password; });
+    loginBtn.addEventListener('click', ()=>{ const u=usernameEl.value.trim(); const p=passwordEl.value; if(u===DEMO.username && p===DEMO.password){ sessionStorage.setItem('mcvr_demo', JSON.stringify({user:u,ts:Date.now()})); enter(); } else { document.getElementById('loginMsg').style.display='block'; document.getElementById('loginMsg').textContent='Invalid credentials'; beep(240,220,0.08); } });
+    try{ const s=JSON.parse(sessionStorage.getItem('mcvr_demo')||'null'); if(s) { enter(); } }catch(e){}
+
+    // expose API for debugging
+    window.mc = { state, banPlayerById, unbanPlayerById, startServer, shutdownServer, startDB, shutdownDB, runScan };
+  </script>
+</body>
+</html>
